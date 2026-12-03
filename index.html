@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d4f8b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Safe Journey">
+<title>Safe Journey</title>
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="assets/logo.svg" alt="" width="52" height="52">
+    <div><h1>Safe Journey</h1><p>Rutas de navegación con el tiempo previsto en cada milla</p></div>
+  </div>
+  <p class="src">Datos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> + <a href="https://opendata.aemet.es/" target="_blank" rel="noopener">AEMET</a> (Forecast y Marine) · costa: Natural Earth · fondos: <a href="https://emodnet.ec.europa.eu/en/bathymetry" target="_blank" rel="noopener">EMODnet</a></p>
+</header>
+
+<main class="work">
+  <form id="plan" class="panel form" autocomplete="off">
+    <h2>Travesía</h2>
+    <label for="from">Puerto de salida</label>
+    <div class="row"><input id="from" list="ports" placeholder="Ej. El Masnou, Port de Sóller…" required><button type="button" class="pick" data-pick="O" title="Elegir en el mapa">Mapa</button></div>
+    <label for="to">Puerto de destino</label>
+    <div class="row"><input id="to" list="ports" placeholder="Ej. Ibiza" required><button type="button" class="pick" data-pick="D" title="Elegir en el mapa">Mapa</button></div>
+    <button type="button" id="swap" class="link">Invertir origen y destino</button>
+    <datalist id="ports"></datalist>
+
+    <label for="dep">Salida prevista</label>
+    <input id="dep" type="datetime-local">
+
+    <fieldset>
+      <legend>Embarcación</legend>
+      <label for="boat">Mis barcos</label>
+      <div class="row"><select id="boat"><option value="">— Barco nuevo —</option></select><button type="button" id="boatdel" class="link" hidden>Borrar</button></div>
+      <div class="two">
+        <div><label for="btype">Tipo</label><select id="btype"><option value="vela">Velero</option><option value="motor">Motor</option></select></div>
+        <div><label for="blen">Eslora (m)</label><input id="blen" type="number" min="4" max="40" step="0.5" value="10"></div>
+        <div><label for="bspd">Crucero (kn)</label><input id="bspd" type="number" min="2" max="40" step="0.5" value="6"></div>
+        <div class="motoronly"><label for="bmspd">A motor (kn)</label><input id="bmspd" type="number" min="2" max="15" step="0.5" value="5"></div>
+        <div><label for="bdraft">Calado (m)</label><input id="bdraft" type="number" min="0.3" max="8" step="0.1" value="1.8"></div>
+        <div><label for="bmargin">Margen bajo quilla (m)</label><input id="bmargin" type="number" min="0" max="10" step="0.5" value="1.5"></div>
+        <div><label for="bfuel">Consumo motor (L/h)</label><input id="bfuel" type="number" min="0" max="500" step="0.5" value="2.5"></div>
+        <div><label for="btank">Depósito (L)</label><input id="btank" type="number" min="0" max="10000" step="5" value="80"></div>
+      </div>
+      <label class="check"><input id="bmotor" type="checkbox" checked> Motor auxiliar cuando falta viento</label>
+      <label for="bexp">Experiencia de la tripulación</label>
+      <select id="bexp"><option value="novato">Novata</option><option value="intermedio" selected>Intermedia</option><option value="experto">Experta</option></select>
+      <label for="boatname">Guardar este barco como</label>
+      <div class="row"><input id="boatname" placeholder="Nombre, p. ej. Gaviota" maxlength="40"><button type="button" id="boatsave">Guardar barco</button></div>
+      <p id="boatmsg" class="small" role="status" aria-live="polite"></p>
+    </fieldset>
+    <fieldset>
+      <legend>Fuentes</legend>
+      <p class="small" id="aemethelp">Open-Meteo siempre. Para aguas españolas añade el parte oficial de AEMET con tu clave gratuita (<a href="https://opendata.aemet.es/centrodedescargas/altaUsuario" target="_blank" rel="noopener">pedir clave</a>).</p>
+      <div id="aemetask">
+        <label for="aemetkey">Clave API de AEMET OpenData</label>
+        <input id="aemetkey" type="password" placeholder="eyJhbGciOi…" spellcheck="false">
+      </div>
+      <p id="aemetenv" class="small" hidden>✓ Parte oficial de AEMET activado con la clave del archivo <code>.env</code>.</p>
+    </fieldset>
+    <button id="go" type="submit" class="primary">Trazar la ruta</button>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </form>
+
+  <section class="chart-area">
+    <div id="map" class="map" aria-label="Mapa de la ruta"></div>
+    <div class="legend">
+      <span><i class="sw l0"></i>Bien</span><span><i class="sw l1"></i>Precaución</span><span><i class="sw l2"></i>Peligro</span><span><i class="sw l3"></i>No navegar</span>
+      <span><i class="dash"></i>Ruta directa</span><span><i class="shoal"></i>Bajo / poco fondo</span><span class="hint" id="pickhint"></span>
+    </div>
+    <div class="wins-head"><h2>Ventanas de salida</h2><span>próximas 72 h, cada 3 h · toca una para verla</span></div>
+    <div id="wins" class="wins scroll"></div>
+  </section>
+
+  <aside id="verdict" class="verdict lv-none">
+    <p class="v-label">Recomendación</p>
+    <h2 id="v-title">Elige una travesía</h2>
+    <p id="v-text">Indica salida, destino y barco. Calcularé la ruta más segura y rápida con el viento, las olas y las corrientes previstas.</p>
+    <dl id="kpis" class="kpis"></dl>
+    <div id="v-best"></div>
+    <button type="button" id="pdf" class="pdfbtn" disabled>📄 Descargar PDF del plan</button>
+  </aside>
+</main>
+
+<section class="band details">
+  <div class="col">
+    <h2>Condiciones a lo largo de la ruta</h2>
+    <div class="fig" id="prof"><svg id="profsvg" role="img" aria-label="Viento y olas a lo largo de la travesía"></svg></div>
+    <p class="note">Línea: viento medio y rachas (kn, eje izquierdo). Área: altura de ola significativa (m, eje derecho). Franjas grises: noche.</p>
+    <h2>Peligros y circunstancias</h2>
+    <ul id="hazards" class="hazards"><li class="empty">Aparecerán al trazar la ruta.</li></ul>
+    <h2 class="mt">Mareas</h2>
+    <div id="tides" class="tides"><p class="note">Aparecerán al trazar la ruta (solo donde la marea es relevante: Cantábrico, Galicia y Atlántico).</p></div>
+    <h2 class="mt">Parte oficial de AEMET y contraste de fuentes</h2>
+    <div id="aemet" class="aemet"><p class="note">Añade tu clave de AEMET OpenData en el formulario para comparar el modelo de Open-Meteo con el parte marítimo oficial (solo aguas españolas).</p></div>
+  </div>
+  <div class="col" id="chatsec">
+    <h2>Consultas</h2>
+    <div class="chat panel">
+      <div id="log" class="log" aria-live="polite"><div class="msg bot">Pregúntame por el viento, las olas, tormentas o niebla, la mejor hora para salir o «¿y si salgo mañana a las 8?».</div></div>
+      <div class="chips" id="chips"></div>
+      <form id="ask" class="ask"><input id="q" placeholder="Pregunta algo, o escribe 0 para anotar tu posición GPS" aria-label="Tu pregunta"><button class="primary" type="submit">Preguntar</button></form>
+    </div>
+  </div>
+</section>
+
+<section class="band logsec" id="logsec">
+  <h2>Cuaderno de bitácora <span id="logtrip" class="small"></span></h2>
+  <form id="logform" class="panel logform" autocomplete="off">
+    <label for="lpos">Posición</label>
+    <div class="row"><input id="lpos" placeholder="41 20.5N 2 35.2E · o 41.342, 2.587" spellcheck="false"><button type="button" id="lgps">📍 GPS</button></div>
+    <p id="lposinfo" class="small"></p>
+    <label for="lnote">Nota</label>
+    <textarea id="lnote" rows="3" placeholder="Viento, mar, rumbo, incidencias…"></textarea>
+    <div class="row lphotorow">
+      <label class="filebtn" for="lphoto">📷 Añadir foto</label>
+      <input id="lphoto" type="file" accept="image/*" class="vh">
+      <img id="lprev" class="lprev" alt="Foto adjunta" hidden>
+      <button type="button" id="lphotodel" class="link" hidden>Quitar foto</button>
+    </div>
+    <label class="check"><input id="lrecalc" type="checkbox" checked> Recalcular la ruta desde esta posición</label>
+    <button class="primary" type="submit" id="lsave">Anotar en el cuaderno</button>
+    <div id="lmsg" class="lmsg" role="status" aria-live="polite"></div>
+  </form>
+  <div id="logbook"><p class="note">Aparecerá al trazar la ruta.</p></div>
+</section>
+
+<section class="band legs">
+  <h2>Plan de navegación</h2>
+  <div class="scroll"><table id="legs" class="stack"><thead><tr><th>Hora</th><th>Posición</th><th>Rumbo</th><th>Viento</th><th>Olas</th><th>Vel.</th><th>Propulsión</th><th>Milla</th><th>Estado</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<footer class="band foot">
+  <p><b>Ayuda a planificar, no sustituye al patrón.</b> Los datos de Open-Meteo son modelos numéricos; el parte de AEMET, cuando lo activas, es información elaborada por la Agencia Estatal de Meteorología (© AEMET) y prevalece sobre el modelo. La ruta evita tierra con la línea de costa de Natural Earth (escala 1:10M), y evita el poco fondo con la batimetría de EMODnet (malla de unos 115 m, solo mares europeos). Esa malla <b>no detecta piedras aisladas, bajos pequeños ni canales de entrada a puerto</b>, y la marea es un modelo de mar abierto que en rías y estuarios se queda corto: confirma las horas en el anuario de mareas. Además, la ruta no conoce dispositivos de separación de tráfico ni zonas prohibidas: contrástala siempre con cartas náuticas y con el parte oficial (AEMET, NOAA o el servicio de tu país) antes de salir. Emergencias: VHF canal 16. Lista de puertos de España: © colaboradores de OpenStreetMap (ODbL).</p>
+</footer>
+
+<!-- Barra inferior en el móvil: accesos directos -->
+<nav class="mbar" aria-label="Accesos rápidos">
+  <a href="#logsec" id="mlog">📍 Anotar</a>
+  <a href="#verdict">⛵ Ruta</a>
+  <a href="#chatsec">💬 Consultas</a>
+</nav>
+<!-- Informe para imprimir / guardar como PDF (se rellena al pulsar el botón) -->
+<div id="report" class="report"></div>
+<!-- Configuración local: la sirve server.js con la clave de AEMET del .env; si abres el archivo directamente, no existe y no pasa nada -->
+<script src="env.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="js/geo.js"></script>
+<script src="js/ports.js"></script>
+<script src="js/ports-es.js"></script>
+<script src="js/meteo.js"></script>
+<script src="js/coast.js"></script>
+<script src="js/risk.js"></script>
+<script src="js/router.js"></script>
+<script src="js/bathy.js"></script>
+<script src="js/tide.js"></script>
+<script src="js/aemet.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

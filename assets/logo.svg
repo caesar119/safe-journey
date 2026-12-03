@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Safe Journey">
+  <circle cx="32" cy="32" r="30" fill="#0d4f8b"/>
+  <circle cx="32" cy="32" r="26.5" fill="none" stroke="#f4c430" stroke-width="1.5" stroke-dasharray="2 3"/>
+  <path d="M33 12 V42" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+  <path d="M35 14 C44 22 47 32 47 40 H35 Z" fill="#fff"/>
+  <path d="M31 17 C25 25 21 33 20 40 H31 Z" fill="#dfe9f5"/>
+  <path d="M17 43 H49 L45 49 H22 Z" fill="#f4c430"/>
+  <path d="M12 52 q5 -3 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#9cc3ea" stroke-width="2" stroke-linecap="round"/>
+</svg>
