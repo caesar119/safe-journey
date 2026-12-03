@@ -3,13 +3,13 @@
 // · Librerías, fuentes y costa: primero la copia guardada.
 // · Teselas del mapa: se guardan las que ya has visto (hasta ~1500) para tener mapa sin cobertura.
 // · APIs (Open-Meteo, AEMET, EMODnet): siempre a la red; sin conexión no hay pronóstico nuevo.
-const VERSION = 'sj-v1';
+const VERSION = 'sj-v3';
 const SHELL = `${VERSION}-app`, LIBS = `${VERSION}-libs`, TILES = `${VERSION}-tiles`;
 const APP_FILES = [
   './', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'env.js',
   'assets/logo.svg', 'assets/icon-192.png', 'assets/icon-512.png',
   'js/geo.js', 'js/ports.js', 'js/ports-es.js', 'js/meteo.js', 'js/coast.js', 'js/risk.js', 'js/router.js',
-  'js/bathy.js', 'js/tide.js', 'js/aemet.js', 'js/chat.js', 'js/app.js'
+  'js/bathy.js', 'js/tide.js', 'js/aemet.js', 'js/chat.js', 'js/config.js', 'js/share.js', 'js/app.js'
 ];
 const LIB_HOSTS = ['unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'];
 const TILE_HOSTS = ['server.arcgisonline.com', 'tile.openstreetmap.org', 'tiles.openseamap.org', 'ows.emodnet-bathymetry.eu'];

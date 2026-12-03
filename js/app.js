@@ -204,12 +204,12 @@ window.SJ = window.SJ || {};
     }
     pin(S.O, S.underway ? 'Tu posición' : 'Salida', '#0d4f8b'); pin(S.D, 'Destino', '#f4c430');
     // Cuaderno de bitácora: posiciones anotadas y el rumbo real seguido
-    const lg = getLog();
+    const lg = getLog().filter(e => !e.delPending);
     if (lg.length) {
       const pts = [...(S.home ? [[S.home.O.lat, S.home.O.lon]] : []), ...lg.map(e => [e.lat, e.lon])];
       L.polyline(pts, { color: '#0e1a26', weight: 2, dashArray: '2 6', opacity: 0.9 }).addTo(routeLayer);
       lg.forEach(e => L.circleMarker([e.lat, e.lon], { radius: 4, color: '#fff', weight: 2, fillColor: '#0e1a26', fillOpacity: 1 })
-        .bindTooltip(`${fmtDate(e.t)} · ${geo.fmtPos(e)}${e.photo ? ' · 📷' : ''}${e.note ? ' · ' + e.note : ''}`).addTo(routeLayer));
+        .bindTooltip(`${e.author ? e.author + ' · ' : ''}${fmtDate(e.t)} · ${geo.fmtPos(e)}${e.photo || e.rphoto ? ' · 📷' : ''}${e.note ? ' · ' + e.note : ''}`).addTo(routeLayer));
     }
     map.fitBounds(L.latLngBounds(tr.map(p => [p.lat, p.lon])).pad(0.15));
   }
@@ -491,8 +491,10 @@ window.SJ = window.SJ || {};
   // ---------- En navegación: cuaderno de bitácora (con fotos) y nueva ruta desde la posición actual ----------
   // Las anotaciones (texto) van en localStorage; las fotos, reducidas, en IndexedDB.
   const LOGKEY = 'sj-log';
-  const tripKey = () => S && S.home ? `${S.home.O.name} → ${S.home.D.name}` : (localStorage.getItem('sj-lasttrip') || 'Cuaderno');
+  const shared = () => SJ.share.enabled() ? SJ.share.state() : null;
+  const tripKey = () => { const sh = shared(); return sh ? 'share:' + sh.code : S && S.home ? `${S.home.O.name} → ${S.home.D.name}` : (localStorage.getItem('sj-lasttrip') || 'Cuaderno'); };
   function loadLogs() { try { return JSON.parse(localStorage.getItem(LOGKEY) || '{}'); } catch (e) { return {}; } }
+  const tripLabel = () => { const sh = shared(); return sh ? (S && S.home ? `${S.home.O.name} → ${S.home.D.name}` : 'travesía compartida') + ' · ' + SJ.share.fmtCode(sh.code) : tripKey(); };
   function getLog() { return loadLogs()[tripKey()] || []; }
   function saveLog(list) {
     const all = loadLogs(); all[tripKey()] = list;
@@ -541,10 +543,12 @@ window.SJ = window.SJ || {};
   // Anota una posición (con nota y foto opcionales) y, si se puede, recalcula la ruta desde ahí.
   async function underway(pos, note, opt = {}) {
     const now = Date.now(), log = getLog(), prev = log[log.length - 1];
-    const e = { id: now.toString(36), t: now, lat: pos.lat, lon: pos.lon, note: note || '' };
+    const sh = shared();
+    const e = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), t: now, lat: pos.lat, lon: pos.lon, note: note || '' };
     if (opt.photo) e.photo = opt.photo;
+    if (sh) { e.author = sh.author; e.pending = true; }
     if (prev && now - prev.t > 5 * 6e4) { const h = (now - prev.t) / 36e5; e.sog = geo.dist(prev, pos) / h; e.cog = geo.bearing(prev, pos); }
-    const finish = msg => { log.push(e); saveLog(log); renderLog(); if (S && S.sim) drawMap(S.sim); return msg; };
+    const finish = msg => { log.push(e); saveLog(log); renderLog(); if (S && S.sim) drawMap(S.sim); if (sh) { renderShare(); syncShare(); } return msg; };
     const when = `Anotado a las ${esc(fmtHour(now))} en ${esc(geo.fmtPos(pos))}${e.photo ? ' con foto' : ''}`;
     // Sin ruta calculada (p. ej. app abierta sin cobertura): se anota igual
     if (!S || !S.formSim) return finish(when + '. No hay ruta calculada: cuando tengas cobertura, traza la travesía para comparar con el plan.');
@@ -582,38 +586,174 @@ window.SJ = window.SJ || {};
   function renderLog() {
     const log = getLog(), box = $('logbook');
     if (!box) return;
-    $('logtrip').textContent = '· ' + tripKey();
+    $('logtrip').textContent = '· ' + tripLabel();
     if (!log.length) { box.innerHTML = '<p class="note">Sin anotaciones todavía. Usa el formulario de arriba, escribe tu posición en el chat o escribe «0» para usar el GPS.</p>'; return; }
     const fd = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const row = e => `<tr data-id="${esc(e.id || e.t)}"><td data-l="Hora">${esc(fd.format(new Date(e.t)))}</td><td data-l="Posición">${esc(geo.fmtPos(e))}</td>
+    const sh = shared();
+    const row = e => `<tr data-id="${esc(e.id || e.t)}"><td data-l="Hora">${esc(fd.format(new Date(e.t)))}${e.author ? `<br><b class="lauthor">${esc(e.author)}</b>` : ''}${e.pending ? ' <span class="lpend" title="Se subirá cuando haya conexión">⏳</span>' : ''}</td><td data-l="Posición">${esc(geo.fmtPos(e))}</td>
         <td class="n" data-l="A destino">${e.arrived ? 'Llegada' : e.dist != null ? r1(e.dist) + ' mn' : '—'}</td><td class="n" data-l="Desvío">${e.xte != null ? r1(e.xte) + ' mn' : '—'}</td>
         <td data-l="Respecto al plan">${esc(fmtDelta(e.delta))}</td><td class="n" data-l="Vel. / rumbo">${e.sog != null ? `${r1(e.sog)} kn · ${Math.round(e.cog)}°` : '—'}</td>
         <td data-l="Llegada estimada">${e.eta ? esc(fd.format(new Date(e.eta))) : '—'}${e.lv != null ? ` <span class="pill" style="background:${LVC[e.lv]}">${esc(['Bien', 'Precaución', 'Peligro', 'No navegar'][e.lv])}</span>` : ''}</td>
-        <td data-l="Nota" class="lnote">${esc(e.note)}${e.photo ? `<a class="lthumb" data-photo="${esc(e.photo)}" target="_blank" rel="noopener"><img alt="Foto de la anotación"></a>` : ''}</td>
-        <td class="ldel"><button type="button" class="link" data-del="${esc(e.id || e.t)}" aria-label="Borrar anotación">Borrar</button></td></tr>`;
+        <td data-l="Nota" class="lnote">${esc(e.note)}${e.photo || e.rphoto ? `<a class="lthumb" data-photo="${esc(e.photo || '')}" data-rphoto="${esc(e.rphoto || '')}" target="_blank" rel="noopener"><img alt="Foto de la anotación"></a>` : ''}</td>
+        <td class="ldel">${!sh || !e.author || e.author === sh.author ? `<button type="button" class="link" data-del="${esc(e.id || e.t)}" aria-label="Borrar anotación">Borrar</button>` : ''}</td></tr>`;
     box.innerHTML = `<div class="scroll"><table class="cmp logt stack"><thead><tr><th>Hora</th><th>Posición</th><th>A destino</th><th>Desvío</th><th>Respecto al plan</th><th>Vel. / rumbo real</th><th>Llegada estimada</th><th>Nota / foto</th><th></th></tr></thead><tbody>${
-      log.slice().reverse().map(row).join('')}</tbody></table></div><div class="logbtns"><button type="button" id="logcsv">Exportar CSV</button><button type="button" id="logclear" class="link">Borrar cuaderno</button></div>`;
+      log.filter(e => !e.delPending).reverse().map(row).join('')}</tbody></table></div><div class="logbtns"><button type="button" id="logcsv">Exportar CSV</button><button type="button" id="logclear" class="link">Borrar cuaderno</button></div>`;
     // Miniaturas de las fotos
-    box.querySelectorAll('.lthumb').forEach(async a => { const u = await photoURL(a.dataset.photo); if (u) { a.href = u; a.querySelector('img').src = u; } else a.remove(); });
+    box.querySelectorAll('.lthumb').forEach(async a => {
+      const u = (a.dataset.photo && await photoURL(a.dataset.photo)) || (a.dataset.rphoto && SJ.share.photoURL(a.dataset.rphoto));
+      if (u) { a.href = u; a.querySelector('img').src = u; } else a.remove();
+    });
     box.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', () => {
       const id = btn.dataset.del, list = getLog(), e = list.find(x => String(x.id || x.t) === id);
       if (!e) return;
       if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = '¿Seguro?'; setTimeout(() => { btn.dataset.sure = ''; btn.textContent = 'Borrar'; }, 4000); return; }
+      // En una travesía compartida ya subida, se marca para borrarla también en el servidor
+      if (sh && !e.pending) { e.delPending = true; saveLog(list); syncShare(); }
+      else saveLog(list.filter(x => x !== e));
       if (e.photo) photos.del(e.photo).catch(() => {});
-      saveLog(list.filter(x => x !== e)); renderLog(); if (S && S.sim) drawMap(S.sim);
+      renderLog(); if (S && S.sim) drawMap(S.sim);
     }));
     $('logcsv').addEventListener('click', () => {
       const rows = [['hora_utc', 'lat', 'lon', 'mn_a_destino', 'desvio_mn', 'respecto_plan', 'vel_kn', 'rumbo', 'llegada_estimada_utc', 'nota', 'foto']].concat(log.map(e =>
         [new Date(e.t).toISOString(), e.lat.toFixed(5), e.lon.toFixed(5), e.dist != null ? r1(e.dist) : '', e.xte != null ? r1(e.xte) : '', fmtDelta(e.delta), e.sog != null ? r1(e.sog) : '', e.cog != null ? Math.round(e.cog) : '', e.eta ? new Date(e.eta).toISOString() : '', e.note, e.photo ? 'sí' : '']));
       const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
-      a.download = `bitacora-${tripKey().replace(/[^\w]+/g, '-')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      a.download = `bitacora-${tripLabel().replace(/[^\w]+/g, '-')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     });
+    $('logclear').hidden = !!sh; // en una travesía compartida cada uno borra solo lo suyo
     $('logclear').addEventListener('click', e => {
       const btn = e.currentTarget;
       if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Pulsa otra vez para borrar todo'; setTimeout(() => { btn.dataset.sure = ''; btn.textContent = 'Borrar cuaderno'; }, 4000); return; }
       getLog().forEach(x => { if (x.photo) photos.del(x.photo).catch(() => {}); });
       saveLog([]); renderLog(); if (S && S.sim) drawMap(S.sim);
+    });
+  }
+
+  // ---------- Travesía compartida (Supabase): varias personas, un mismo cuaderno ----------
+  const EXTRA = ['dist', 'xte', 'delta', 'sog', 'cog', 'eta', 'lv', 'nmLeft', 'arrived'];
+  let syncing = false, lastSync = null, syncErr = '';
+  async function syncShare() {
+    const sh = shared();
+    if (!sh || syncing || !navigator.onLine) return;
+    syncing = true; syncErr = '';
+    try {
+      // Subir lo pendiente (primero la foto, luego la anotación) y los borrados propios
+      for (const e of getLog()) {
+        if (e.delPending) { await SJ.share.del(sh.code, e.id, sh.author); saveLog(getLog().filter(x => x.id !== e.id)); continue; }
+        if (!e.pending) continue;
+        if (e.photo && !e.rphoto) {
+          const blob = await photos.get(e.photo).catch(() => null);
+          if (blob) e.rphoto = await SJ.share.uploadPhoto(sh.code, e.id, blob);
+        }
+        const extra = {}; EXTRA.forEach(k => { if (e[k] != null) extra[k] = e[k]; });
+        await SJ.share.putEntry(sh.code, { id: e.id, author: e.author || sh.author, t: new Date(e.t).toISOString(), lat: e.lat, lon: e.lon, note: e.note || '', photo: e.rphoto || null, extra });
+        const list = getLog(), x = list.find(y => y.id === e.id);
+        if (x) { x.pending = false; x.rphoto = e.rphoto; saveLog(list); }
+      }
+      // Bajar lo nuevo de los demás
+      const rows = await SJ.share.pull(sh.code, sh.since);
+      if (rows && rows.length) {
+        const list = getLog();
+        for (const r of rows) {
+          const k = list.findIndex(y => y.id === r.id);
+          if (r.deleted) { if (k >= 0) { if (list[k].photo) photos.del(list[k].photo).catch(() => {}); list.splice(k, 1); } continue; }
+          if (k >= 0) { list[k].pending = false; list[k].rphoto = r.photo || list[k].rphoto; continue; }
+          list.push({ id: r.id, t: Date.parse(r.t), lat: r.lat, lon: r.lon, note: r.note, author: r.author, rphoto: r.photo, ...r.extra });
+        }
+        list.sort((a, b) => a.t - b.t); saveLog(list);
+        const cur = shared(); if (cur && cur.code === sh.code) SJ.share.setState({ ...cur, since: rows[rows.length - 1].updated_at });
+      }
+      lastSync = Date.now();
+    } catch (err) { console.warn('Sincronización', err); syncErr = err.message; }
+    finally { syncing = false; renderLog(); renderShare(); if (S && S.sim) drawMap(S.sim); }
+  }
+  setInterval(() => { if (document.visibilityState === 'visible') syncShare(); }, 30000);
+  window.addEventListener('online', () => syncShare());
+  window.addEventListener('offline', () => renderShare());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncShare(); });
+
+  // Datos de la travesía que reciben los que se unen: puertos, salida y barco
+  function tripData() {
+    const boat = { name: $('boat').value || '', bmotor: $('bmotor').checked }; BOATF.forEach(f => { boat[f] = $(f).value; });
+    const H = S.homeS || S;
+    return { from: { name: H.O.name, lat: H.O.lat, lon: H.O.lon }, to: { name: H.D.name, lat: H.D.lat, lon: H.D.lon }, dep: H.formSim.dep, boat, v: 1 };
+  }
+  function applyTrip(d) {
+    picked.O = d.from; picked.D = d.to; $('from').value = d.from.name; $('to').value = d.to.name;
+    if (d.dep) { const t = new Date(d.dep); $('dep').value = new Date(t.getTime() - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+    if (d.boat) { BOATF.forEach(f => { if (d.boat[f] != null) $(f).value = d.boat[f]; }); $('bmotor').checked = !!d.boat.bmotor; $('boat').value = ''; syncType(); }
+  }
+  async function loadQR() {
+    if (window.qrcode) return true;
+    await new Promise(res => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; sc.onload = res; sc.onerror = res; document.head.append(sc); });
+    return !!window.qrcode;
+  }
+  function renderShare() {
+    const box = $('sharebox');
+    if (!SJ.share.enabled()) { box.hidden = true; return; }
+    box.hidden = false;
+    const sh = shared(), me = localStorage.getItem('sj-me') || '';
+    if (!sh) {
+      box.innerHTML = `<h3>Travesía compartida</h3>
+        <p class="small">Para que toda la tripulación anote en el mismo cuaderno (posiciones, notas y fotos) desde su móvil.</p>
+        <label for="shname">Tu nombre</label><input id="shname" maxlength="40" value="${esc(me)}" placeholder="Cómo te verán los demás">
+        <button type="button" id="shcreate" class="primary">Compartir esta travesía</button>
+        <p class="small mt0">o únete a la de otro:</p>
+        <div class="row"><input id="shcode" placeholder="Código, p. ej. 7K4Q-2M9P-XC" autocapitalize="characters" spellcheck="false"><button type="button" id="shjoin">Unirme</button></div>
+        <div id="shmsg" class="lmsg" role="status" aria-live="polite"></div>`;
+      const pend = new URLSearchParams(location.search).get('t');
+      if (pend) { $('shcode').value = pend; if (!me) $('shname').focus(); }
+      const name = () => { const n = $('shname').value.trim(); if (!n) { $('shmsg').textContent = 'Escribe tu nombre: así los demás saben quién anota.'; $('shname').focus(); return null; } localStorage.setItem('sj-me', n); return n; };
+      $('shcreate').addEventListener('click', async () => {
+        const n = name(); if (!n) return;
+        if (!S || !S.formSim) { $('shmsg').textContent = 'Primero traza la ruta de la travesía.'; return; }
+        $('shmsg').textContent = 'Creando la travesía compartida…';
+        try {
+          const before = getLog();               // lo ya anotado pasa al cuaderno compartido
+          await SJ.share.create(tripData(), n);
+          if (before.length) saveLog(before.map(e => ({ ...e, author: e.author || n, pending: true })));
+          renderShare(); renderLog(); syncShare();
+        } catch (err) { $('shmsg').textContent = 'No se pudo crear: ' + err.message; }
+      });
+      $('shjoin').addEventListener('click', async () => {
+        const n = name(); if (!n) return;
+        $('shmsg').textContent = 'Buscando la travesía…';
+        try {
+          const { data } = await SJ.share.join($('shcode').value, n);
+          if (location.search) history.replaceState(null, '', location.pathname);
+          applyTrip(data); renderShare(); renderLog();
+          await analyze(); syncShare();
+        } catch (err) { $('shmsg').textContent = err.message; }
+      });
+      return;
+    }
+    const url = SJ.share.link(sh.code), n = new Set(getLog().map(e => e.author).filter(Boolean)).size;
+    const pend = getLog().filter(e => e.pending || e.delPending).length;
+    box.innerHTML = `<h3>Travesía compartida</h3>
+      <div class="shgrid"><div><p class="shcode">${esc(SJ.share.fmtCode(sh.code))}</p>
+        <p class="small">Tú: <b>${esc(sh.author)}</b>${n ? ` · ${n} ${n === 1 ? 'persona ha' : 'personas han'} anotado` : ''}<br>
+        ${pend ? `⏳ ${pend} ${pend === 1 ? 'anotación pendiente' : 'anotaciones pendientes'} de subir${navigator.onLine ? '' : ' (sin conexión)'}` : lastSync ? `Sincronizado a las ${esc(fmtHour(lastSync))}` : 'Sincronizando…'}${syncErr ? `<br><span class="err">${esc(syncErr)}</span>` : ''}</p>
+        <div class="row wrap"><button type="button" id="shsend">Invitar</button><button type="button" id="shsync">Sincronizar</button><button type="button" id="shleave" class="link">Salir</button></div></div>
+        <div id="shqr" class="shqr" aria-label="Código QR para unirse"></div></div>
+      <p class="small">Los demás escanean el QR con la cámara del móvil o escriben el código en «Unirme».</p>${(() => {
+        const t = SJ.share.normCode(new URLSearchParams(location.search).get('t'));
+        return t && t !== sh.code ? `<p class="err">Has abierto la invitación a otra travesía (${esc(SJ.share.fmtCode(t))}). Para unirte, sal primero de esta.</p>` : '';
+      })()}`;
+    loadQR().then(ok => {
+      if (!ok || !$('shqr')) return;
+      const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make();
+      $('shqr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    });
+    $('shsend').addEventListener('click', async () => {
+      const text = `Únete a la travesía en Safe Journey: código ${SJ.share.fmtCode(sh.code)}`;
+      if (navigator.share) { navigator.share({ title: 'Safe Journey', text, url }).catch(() => {}); return; }
+      try { await navigator.clipboard.writeText(`${text}\n${url}`); $('shsend').textContent = 'Enlace copiado'; } catch (e) { prompt('Copia este enlace', url); }
+    });
+    $('shsync').addEventListener('click', () => syncShare());
+    $('shleave').addEventListener('click', e => {
+      const b = e.currentTarget;
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Pulsa otra vez para salir'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Salir'; }, 4000); return; }
+      SJ.share.leave(); renderShare(); renderLog(); if (S && S.sim) drawMap(S.sim);
     });
   }
 
@@ -849,7 +989,7 @@ window.SJ = window.SJ || {};
   $('ask').addEventListener('submit', e => { e.preventDefault(); ask($('q').value); $('q').value = ''; });
 
   SJ.app = { aggregate, show, finalLv, aemetSummary, underway };
-  loadForm(); initMap(); renderLog(); analyze();
+  loadForm(); initMap(); renderShare(); renderLog(); analyze().then(() => syncShare());
   // App instalable y utilizable sin cobertura (service worker)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(err => console.warn('Sin modo sin conexión', err));
 }

@@ -132,3 +132,22 @@ Safe Journey es una app web instalable (PWA):
 - **Exportar:** el CSV no incluye las fotos. Las fotos sí salen en el informe PDF.
 
 Las anotaciones y las fotos viven en el navegador del móvil: si borras los datos del navegador o desinstalas la app, se pierden. Exporta el CSV o el PDF al terminar la travesía.
+
+## Travesía compartida (varias personas, un mismo cuaderno)
+
+Toda la tripulación puede anotar posiciones, notas y fotos en el mismo cuaderno, cada uno desde su móvil.
+
+1. **Compartir:** el patrón traza la ruta, va a «Cuaderno de bitácora → Travesía compartida», escribe su nombre y pulsa **«Compartir esta travesía»**. Aparecen un código (p. ej. `7K4Q-2M9P-XC`) y un QR.
+2. **Invitar:** con **«Invitar»** se envía el enlace por WhatsApp o similar. Los demás también pueden escanear el QR con la cámara.
+3. **Unirse:** cada tripulante abre el enlace (el código ya viene escrito), pone su nombre y pulsa **«Unirme»**. Se carga la misma travesía (puertos, salida y barco) y el cuaderno común.
+
+**Cómo funciona:**
+
+- **Autor:** cada anotación lleva el nombre de quien la hizo, en el cuaderno y en el mapa. Cada uno solo puede borrar las suyas.
+- **Sin cobertura:** las anotaciones quedan con ⏳ y se suben solas, con la foto, al volver la conexión.
+- **Anotaciones de los demás:** llegan cada 30 segundos, al volver a la app o al pulsar «Sincronizar».
+- **Informe PDF:** incluye las anotaciones y fotos de todos.
+
+**Privacidad:** solo quien tiene el código puede ver o añadir anotaciones. No hay forma de listar las travesías. Las fotos están en una dirección pública pero imposible de adivinar, porque lleva el código y un identificador al azar.
+
+**Servidor:** proyecto de Supabase (plan gratuito). La URL y la clave *publishable* están en `js/config.js`; son públicas por diseño. La seguridad está en `supabase/schema.sql`: las tablas están cerradas y la app solo usa funciones que exigen el código. Con 7 días sin uso, Supabase pausa el proyecto gratuito; se reactiva desde supabase.com sin perder datos.
