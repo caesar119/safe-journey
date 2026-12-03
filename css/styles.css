@@ -208,7 +208,7 @@ body.printing .report .rmap #map{width:100%;height:120mm}
 @media print{.mbar{display:none!important}}
 
 /* Travesía compartida */
-.sharebox{max-width:560px;margin-bottom:16px}
+.sharebox{max-width:560px;margin-top:20px}
 .sharebox h3{font:600 20px "Barlow Semi Condensed",sans-serif;margin:0 0 6px}
 .sharebox .primary{margin-top:10px}
 .mt0{margin-top:14px}
