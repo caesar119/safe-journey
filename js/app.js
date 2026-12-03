@@ -100,8 +100,6 @@ window.SJ = window.SJ || {};
     if ($('boat').value) $('boatname').value = $('boat').value;
     if (saved.bmotor != null) $('bmotor').checked = saved.bmotor;
     if (envKey()) { $('aemetenv').hidden = false; $('aemetask').hidden = true; $('aemethelp').hidden = true; $('aemetkey').value = ''; }
-    if (!$('from').value) $('from').value = 'Palma de Mallorca';
-    if (!$('to').value) $('to').value = 'Ibiza (Eivissa)';
     const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0);
     $('dep').value = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
     syncType();
@@ -737,7 +735,15 @@ window.SJ = window.SJ || {};
         <button type="button" class="link" id="wback">← Volver</button><p id="wmsg" class="err" role="status"></p>`;
       $('wgo').addEventListener('click', () => {
         if (!getName()) return;
-        localStorage.setItem(ROLE, 'capitan'); closeWelcome(); renderRole(); renderShare();
+        localStorage.setItem(ROLE, 'capitan'); closeWelcome();
+        if (!shared()) {   // travesía nueva: sin puertos de antes
+          $('from').value = ''; $('to').value = ''; picked.O = picked.D = null;
+          const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0);
+          $('dep').value = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+          saveForm();
+          status('Escribe el puerto de salida y el de destino (o elígelos en el mapa) y pulsa «Calcular».');
+        }
+        renderRole(); renderShare();
         $('from').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('from').focus();
       });
     } else if (step === 'tripulante') {
@@ -1008,6 +1014,11 @@ window.SJ = window.SJ || {};
     $('go').disabled = true;
     try {
       const boat = readBoat();
+      if (!$('from').value.trim() || !$('to').value.trim()) {
+        status('Escribe el puerto de salida y el de destino (o elígelos en el mapa) y pulsa «Calcular».');
+        ($('from').value.trim() ? $('to') : $('from')).focus();
+        return;
+      }
       status('Buscando puertos…');
       const [O, D] = await Promise.all([resolve($('from').value.trim(), 'O'), resolve($('to').value.trim(), 'D')]);
       if (geo.dist(O, D) < 0.5) throw new Error('Origen y destino están a menos de media milla.');
@@ -1105,13 +1116,15 @@ window.SJ = window.SJ || {};
 
   SJ.app = { aggregate, show, finalLv, aemetSummary, underway };
   loadForm(); initMap(); renderShare(); renderLog(); renderRole();
+  let asking = false;
   if (SJ.share.enabled()) {
     const inv = inviteCode(), sh = shared();
     if (inv && sh && sh.code === inv) history.replaceState(null, '', location.pathname);   // ya estás en esa travesía
-    else if (inv) welcome('tripulante');
-    else if (!role()) welcome();
+    else if (inv) { welcome('tripulante'); asking = true; }
+    else if (!role()) { welcome(); asking = true; }
   }
-  analyze().then(() => { renderRole(); syncShare(); });
+  if (!asking && $('from').value.trim() && $('to').value.trim()) analyze().then(() => { renderRole(); syncShare(); });
+  else { if (!asking) status('Escribe el puerto de salida y el de destino (o elígelos en el mapa) y pulsa «Calcular».'); syncShare(); }
   // App instalable y utilizable sin cobertura (service worker)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(err => console.warn('Sin modo sin conexión', err));
 }

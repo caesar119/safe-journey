@@ -3,7 +3,7 @@
 // · Librerías, fuentes y costa: primero la copia guardada.
 // · Teselas del mapa: se guardan las que ya has visto (hasta ~1500) para tener mapa sin cobertura.
 // · APIs (Open-Meteo, AEMET, EMODnet): siempre a la red; sin conexión no hay pronóstico nuevo.
-const VERSION = 'sj-v4';
+const VERSION = 'sj-v5';
 const SHELL = `${VERSION}-app`, LIBS = `${VERSION}-libs`, TILES = `${VERSION}-tiles`;
 const APP_FILES = [
   './', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'env.js',
@@ -25,7 +25,7 @@ self.addEventListener('activate', e => {
 async function networkFirst(req) {
   const c = await caches.open(SHELL);
   try {
-    const r = await fetch(req);
+    const r = await fetch(req, { cache: 'no-cache' });   // siempre comprueba si hay versión nueva (GitHub Pages guarda 10 min)
     if (r.ok) c.put(req, r.clone());
     return r;
   } catch (e) {
