@@ -298,7 +298,7 @@ window.SJ = window.SJ || {};
     $('wins').innerHTML = S.wins.map((w, k) => `<button type="button" class="win${w.dep === sim.dep ? ' sel' : ''}${w === S.best ? ' best' : ''}" data-k="${k}" title="${esc(VERD[finalLv(w)])}">
       <b>${esc(wf.format(new Date(w.dep)))}h</b><i style="background:${LVC[finalLv(w)]}"></i>${esc(fmtDur(w.hours).replace(/ \d+ min/, ''))}</button>`).join('') || '<p class="note">Sin ventanas calculadas.</p>';
   }
-  $('wins').addEventListener('click', e => { const b = e.target.closest('.win'); if (b) show(S.wins[+b.dataset.k]); });
+  $('wins').addEventListener('click', e => { const b = e.target.closest('.win'); if (b && !isCrew()) show(S.wins[+b.dataset.k]); });
 
   function renderHazards(sim) {
     const agg = aggregate(sim);
@@ -315,6 +315,7 @@ window.SJ = window.SJ || {};
   }
   function renderAemet(sim) {
     const A = S.aemet, box = $('aemet');
+    if (!A && isCrew()) { box.innerHTML = '<p class="note">El parte oficial de AEMET necesita la clave del capitán: aquí ves el pronóstico de Open-Meteo.</p>'; return; }
     if (!A) { box.innerHTML = '<p class="note">Añade tu clave de AEMET OpenData en el formulario para comparar el modelo de Open-Meteo con el parte marítimo oficial (solo aguas españolas).</p>'; return; }
     if (A.error) { box.innerHTML = `<p class="err">AEMET: ${esc(A.error)}</p><p class="note">La ruta se ha calculado solo con Open-Meteo.</p>`; return; }
     if (A.none) { box.innerHTML = '<p class="note">La ruta no pasa por aguas cubiertas por los partes costeros de AEMET. Solo se usa Open-Meteo.</p>'; return; }
@@ -555,7 +556,7 @@ window.SJ = window.SJ || {};
     if (e.dist < 0.5) { e.arrived = true; return finish(`${when}: <b>has llegado a ${esc(D.name)}</b>. ¡Buena travesía!`); }
     const head = `${when}: ${r1(e.dist)} mn a ${esc(D.name)}, ${r1(e.xte)} mn ${e.xte < 0.3 ? 'sobre' : 'fuera de'} la ruta prevista, ${esc(fmtDelta(e.delta))}` +
       (e.sog != null ? `. Desde la anotación anterior: ${r1(e.sog)} kn al ${Math.round(e.cog)}° (${compass(e.cog)})` : '') + '.';
-    if (opt.recalc === false) return finish(head);
+    if (opt.recalc === false || isCrew()) return finish(head);
     if (!navigator.onLine) return finish(head + ' Sin conexión: no puedo recalcular la ruta. Vuelve a anotar cuando tengas cobertura.');
     const G = S.G, b = G.b;
     if (pos.lat < b.latMin || pos.lat > b.latMax || pos.lon < b.lonMin || pos.lon > b.lonMax)
@@ -674,7 +675,7 @@ window.SJ = window.SJ || {};
   function tripData() {
     const boat = { name: $('boat').value || '', bmotor: $('bmotor').checked }; BOATF.forEach(f => { boat[f] = $(f).value; });
     const H = S.homeS || S;
-    return { from: { name: H.O.name, lat: H.O.lat, lon: H.O.lon }, to: { name: H.D.name, lat: H.D.lat, lon: H.D.lon }, dep: H.formSim.dep, boat, v: 1 };
+    return { captain: localStorage.getItem('sj-me') || '', from: { name: H.O.name, lat: H.O.lat, lon: H.O.lon }, to: { name: H.D.name, lat: H.D.lat, lon: H.D.lon }, dep: H.formSim.dep, boat, v: 1 };
   }
   function applyTrip(d) {
     picked.O = d.from; picked.D = d.to; $('from').value = d.from.name; $('to').value = d.to.name;
@@ -702,6 +703,7 @@ window.SJ = window.SJ || {};
     msgEl.textContent = 'Buscando la travesía…';
     try {
       const { data } = await SJ.share.join(code, n);
+      SJ.share.setState({ ...SJ.share.state(), captain: data.captain || '' });
       if (location.search) history.replaceState(null, '', location.pathname);
       msgEl.textContent = '';
       closeWelcome(); applyTrip(data); renderShare(); renderLog(); renderRole();
@@ -714,8 +716,28 @@ window.SJ = window.SJ || {};
   // ---------- Bienvenida: ¿capitán o tripulante? ----------
   const ROLE = 'sj-role';
   const role = () => localStorage.getItem(ROLE);
+  // Tripulante: solo ve la travesía del capitán (mapa, datos, consultas y cuaderno); no puede cambiar la ruta.
+  function isCrew() { return SJ.share.enabled() && role() === 'tripulante'; }
+  function renderCrew() {
+    const crew = isCrew(), sh = shared();
+    document.body.classList.toggle('crew', crew);
+    if (!crew) return;
+    const hi = document.querySelector('#log .msg.bot');
+    if (hi && /y si salgo/.test(hi.textContent)) hi.textContent = 'Pregúntame por el viento, las olas, tormentas o niebla, los peligros o la hora de llegada. Escribe 0 para anotar tu posición en el cuaderno.';
+    const ci = $('crewinfo');
+    if (!sh) {
+      ci.innerHTML = `<h2>Sin travesía</h2><p class="small">Únete a la travesía de tu capitán con su QR o su código.</p><button type="button" class="primary" id="crewjoin">📷 Unirme a una travesía</button>`;
+      $('crewjoin').addEventListener('click', () => welcome('tripulante'));
+      return;
+    }
+    const dep = $('dep').value ? fmtDate(new Date($('dep').value).getTime()) : '—';
+    ci.innerHTML = `<h2>Travesía de ${esc(sh.captain || 'tu capitán')}</h2>
+      <p class="crewroute"><b>${esc($('from').value || '—')}</b> → <b>${esc($('to').value || '—')}</b></p>
+      <p class="small">Salida prevista: ${esc(dep)}${$('boat').value ? ' · ' + esc($('boat').value) : ''}<br>Código ${esc(SJ.share.fmtCode(sh.code))} · La ruta la prepara el capitán: tú puedes consultarla, preguntar en el chat y anotar en el cuaderno.</p>`;
+  }
   const inviteCode = () => SJ.share.normCode(new URLSearchParams(location.search).get('t'));
   function renderRole() {
+    renderCrew();
     const b = $('rolebtn'), r = role(), me = localStorage.getItem('sj-me') || '';
     b.hidden = !SJ.share.enabled() || !r;
     b.innerHTML = `${r === 'capitan' ? '⚓ Capitán' : '🧭 Tripulante'}${me ? ' · ' + esc(me) : ''}`;
@@ -735,6 +757,7 @@ window.SJ = window.SJ || {};
         <button type="button" class="link" id="wback">← Volver</button><p id="wmsg" class="err" role="status"></p>`;
       $('wgo').addEventListener('click', () => {
         if (!getName()) return;
+        if (role() === 'tripulante' && shared()) { SJ.share.leave(); renderLog(); }   // un tripulante que pasa a capitán deja la travesía del otro
         localStorage.setItem(ROLE, 'capitan'); closeWelcome();
         if (!shared()) {   // travesía nueva: sin puertos de antes
           $('from').value = ''; $('to').value = ''; picked.O = picked.D = null;
@@ -765,7 +788,7 @@ window.SJ = window.SJ || {};
     } else {
       c.innerHTML = `<img src="assets/logo.svg" alt="" width="64" height="64"><p class="wtitle" id="wtitle">Bienvenido a bordo</p>
         <p class="small">¿Cómo vas a usar Safe Journey en esta travesía?</p>
-        <button type="button" class="wrole" id="wcap"><b>⚓ Soy el capitán</b><span>Preparo la ruta y la comparto con la tripulación</span></button>
+        <button type="button" class="wrole" id="wcap"><b>⚓ Soy el capitán</b><span>Preparo la ruta y la comparto con la tripulación${role() === 'tripulante' && shared() ? ` (sales de la travesía ${esc(SJ.share.fmtCode(shared().code))})` : ''}</span></button>
         <button type="button" class="wrole" id="wcrew"><b>🧭 Soy tripulante</b><span>Me uno con el código o el QR del capitán</span></button>
         ${role() ? '<button type="button" class="link" id="wclose">Cerrar</button>' : ''}`;
       $('wcap').addEventListener('click', () => welcome('capitan'));
@@ -874,7 +897,7 @@ window.SJ = window.SJ || {};
     $('shleave').addEventListener('click', e => {
       const b = e.currentTarget;
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Pulsa otra vez para salir'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Salir'; }, 4000); return; }
-      SJ.share.leave(); renderShare(); renderLog(); if (S && S.sim) drawMap(S.sim);
+      SJ.share.leave(); renderShare(); renderLog(); renderRole(); if (S && S.sim) drawMap(S.sim);
     });
   }
 
@@ -1114,7 +1137,7 @@ window.SJ = window.SJ || {};
   $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.gps) gps(); else ask(b.textContent); });
   $('ask').addEventListener('submit', e => { e.preventDefault(); ask($('q').value); $('q').value = ''; });
 
-  SJ.app = { aggregate, show, finalLv, aemetSummary, underway };
+  SJ.app = { aggregate, show, finalLv, aemetSummary, underway, isCrew };
   loadForm(); initMap(); renderShare(); renderLog(); renderRole();
   let asking = false;
   if (SJ.share.enabled()) {
@@ -1123,7 +1146,7 @@ window.SJ = window.SJ || {};
     else if (inv) { welcome('tripulante'); asking = true; }
     else if (!role()) { welcome(); asking = true; }
   }
-  if (!asking && $('from').value.trim() && $('to').value.trim()) analyze().then(() => { renderRole(); syncShare(); });
+  if (!asking && !(isCrew() && !shared()) && $('from').value.trim() && $('to').value.trim()) analyze().then(() => { renderRole(); syncShare(); });
   else { if (!asking) status('Escribe el puerto de salida y el de destino (o elígelos en el mapa) y pulsa «Calcular».'); syncShare(); }
   // App instalable y utilizable sin cobertura (service worker)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(err => console.warn('Sin modo sin conexión', err));

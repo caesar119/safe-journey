@@ -243,3 +243,11 @@ body.modal{overflow:hidden}
 .scanframe{position:absolute;inset:18%;border:3px solid var(--flag);border-radius:12px;box-shadow:0 0 0 999px rgb(0 0 0 / .35)}
 @media (max-width:760px){.rolebtn{padding:4px 10px;font-size:14px}}
 .wcard .row input{min-width:0;flex:1}.wcard .row button{flex:none}
+
+/* Tripulante: solo consulta (sin formulario, ni ventanas de salida, ni recálculos) */
+.crewinfo{display:none}
+body.crew .crewinfo{display:block}
+body.crew #plan > :not(#crewinfo):not(#status){display:none}
+body.crew .wins-head,body.crew #wins,body.crew #sharebtn,body.crew #goform,body.crew .capt{display:none}
+.crewinfo h2{margin-top:0}
+.crewroute{font-size:18px;margin:4px 0 6px}

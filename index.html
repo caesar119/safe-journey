@@ -27,6 +27,7 @@
 
 <main class="work">
   <form id="plan" class="panel form" autocomplete="off">
+    <div id="crewinfo" class="crewinfo"></div>
     <h2>Travesía</h2>
     <label for="from">Puerto de salida</label>
     <div class="row"><input id="from" list="ports" placeholder="Ej. El Masnou, Port de Sóller…" required><button type="button" class="pick" data-pick="O" title="Elegir en el mapa">Mapa</button></div>
@@ -130,7 +131,7 @@
       <img id="lprev" class="lprev" alt="Foto adjunta" hidden>
       <button type="button" id="lphotodel" class="link" hidden>Quitar foto</button>
     </div>
-    <label class="check"><input id="lrecalc" type="checkbox" checked> Recalcular la ruta desde esta posición</label>
+    <label class="check capt"><input id="lrecalc" type="checkbox" checked> Recalcular la ruta desde esta posición</label>
     <button class="primary" type="submit" id="lsave">Anotar en el cuaderno</button>
     <div id="lmsg" class="lmsg" role="status" aria-live="polite"></div>
   </form>

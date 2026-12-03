@@ -107,6 +107,7 @@ window.SJ = window.SJ || {};
 
     // "¿y si salgo mañana a las 8?", "salgo hoy", "salgo el jueves 3"
     const when = parseWhen(q);
+    if (when && SJ.app.isCrew()) return 'La hora de salida la decide el capitán. Te respondo sobre su plan: ' + verdictText(sim) + ' Pregúntame por el viento, las olas, los peligros o la llegada.';
     if (when) {
       const t = when.t;
       if (t < S.F.t0 || t > S.F.tEnd - 6 * 36e5) return 'Esa hora queda fuera del pronóstico disponible (unos 7 días). Prueba con otra.';

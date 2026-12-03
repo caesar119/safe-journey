@@ -141,6 +141,8 @@ Las anotaciones y las fotos viven en el navegador del móvil: si borras los dato
 - **Tripulante:** pulsas **«📷 Escanear el QR»** y apuntas al móvil del capitán, o escribes el código. Si abres el enlace de invitación, el código ya viene puesto.
 - **Cambiar de rol o de nombre:** con el botón «⚓ Capitán · nombre» o «🧭 Tripulante · nombre» de la cabecera.
 
+**El tripulante solo consulta.** No ve el formulario (puertos, salida, barco, fuentes) ni las ventanas de salida, y no puede recalcular la ruta. Ve arriba «Travesía de <capitán>» con la ruta, la salida y el código. Tiene el mapa, la recomendación, las condiciones, el PDF, el chat y el cuaderno. En el chat, «¿y si salgo…?» responde que la salida la decide el capitán. Sus posiciones se anotan en el cuaderno sin recalcular la ruta. Si pasa a capitán, sale de la travesía compartida.
+
 El escáner usa el lector de QR del navegador; si no lo tiene (Safari en iPhone), carga jsQR.
 
 

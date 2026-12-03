@@ -3,7 +3,7 @@
 // · Librerías, fuentes y costa: primero la copia guardada.
 // · Teselas del mapa: se guardan las que ya has visto (hasta ~1500) para tener mapa sin cobertura.
 // · APIs (Open-Meteo, AEMET, EMODnet): siempre a la red; sin conexión no hay pronóstico nuevo.
-const VERSION = 'sj-v5';
+const VERSION = 'sj-v6';
 const SHELL = `${VERSION}-app`, LIBS = `${VERSION}-libs`, TILES = `${VERSION}-tiles`;
 const APP_FILES = [
   './', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'env.js',
