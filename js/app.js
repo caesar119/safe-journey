@@ -467,7 +467,7 @@ window.SJ = window.SJ || {};
       sim.checking = true;
       SJ.bathy.checkRoute(S, sim).then(c => { attachDepth(sim, c); if (S.sim === sim) show(sim); }).catch(() => { sim.checking = false; });
     }
-    $('pdf').disabled = false;
+    $('pdf').disabled = false; if (typeof renderRole === 'function') renderRole();
     renderVerdict(sim); renderWins(sim); renderHazards(sim); renderAemet(sim); renderTides(sim); renderLegs(sim); drawMap(sim); drawProfile();
   }
 
@@ -688,6 +688,139 @@ window.SJ = window.SJ || {};
     await new Promise(res => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; sc.onload = res; sc.onerror = res; document.head.append(sc); });
     return !!window.qrcode;
   }
+  async function createTrip(n, msgEl) {
+    if (!S || !S.formSim) { msgEl.textContent = 'Primero traza la ruta de la travesía.'; return false; }
+    msgEl.textContent = 'Creando la travesía compartida…';
+    try {
+      const before = getLog();               // lo ya anotado pasa al cuaderno compartido
+      await SJ.share.create(tripData(), n);
+      if (before.length) saveLog(before.map(e => ({ ...e, author: e.author || n, pending: true })));
+      msgEl.textContent = '';
+      renderShare(); renderLog(); renderRole(); syncShare();
+      return true;
+    } catch (err) { msgEl.textContent = 'No se pudo crear: ' + err.message; return false; }
+  }
+  async function joinTrip(code, n, msgEl) {
+    msgEl.textContent = 'Buscando la travesía…';
+    try {
+      const { data } = await SJ.share.join(code, n);
+      if (location.search) history.replaceState(null, '', location.pathname);
+      msgEl.textContent = '';
+      closeWelcome(); applyTrip(data); renderShare(); renderLog(); renderRole();
+      $('logsec').scrollIntoView({ behavior: 'smooth' });
+      await analyze(); syncShare();
+      return true;
+    } catch (err) { msgEl.textContent = err.message; return false; }
+  }
+
+  // ---------- Bienvenida: ¿capitán o tripulante? ----------
+  const ROLE = 'sj-role';
+  const role = () => localStorage.getItem(ROLE);
+  const inviteCode = () => SJ.share.normCode(new URLSearchParams(location.search).get('t'));
+  function renderRole() {
+    const b = $('rolebtn'), r = role(), me = localStorage.getItem('sj-me') || '';
+    b.hidden = !SJ.share.enabled() || !r;
+    b.innerHTML = `${r === 'capitan' ? '⚓ Capitán' : '🧭 Tripulante'}${me ? ' · ' + esc(me) : ''}`;
+    b.title = 'Cambiar de rol o de nombre';
+    $('sharebtn').hidden = !(SJ.share.enabled() && r === 'capitan' && !shared() && S && S.formSim);
+  }
+  function closeWelcome() { $('welcome').hidden = true; document.body.classList.remove('modal'); }
+  function welcome(step) {
+    const w = $('welcome'), c = $('wcard'), me = localStorage.getItem('sj-me') || '';
+    w.hidden = false; document.body.classList.add('modal');
+    const nameField = `<label for="wname">Tu nombre</label><input id="wname" maxlength="40" value="${esc(me)}" placeholder="Cómo te verá el resto del barco" autocomplete="given-name">`;
+    const getName = () => { const n = $('wname').value.trim(); if (!n) { $('wmsg').textContent = 'Escribe tu nombre.'; $('wname').focus(); return null; } localStorage.setItem('sj-me', n); return n; };
+    if (step === 'capitan') {
+      c.innerHTML = `<img src="assets/logo.svg" alt="" width="56" height="56"><p class="wtitle" id="wtitle">⚓ Capitán</p>
+        <p class="small">Prepara la travesía: puertos, salida y barco. Cuando tengas la ruta, pulsa <b>«Compartir con la tripulación»</b> y te daré un código y un QR para los demás.</p>
+        ${nameField}<button type="button" id="wgo" class="primary">Preparar la travesía</button>
+        <button type="button" class="link" id="wback">← Volver</button><p id="wmsg" class="err" role="status"></p>`;
+      $('wgo').addEventListener('click', () => {
+        if (!getName()) return;
+        localStorage.setItem(ROLE, 'capitan'); closeWelcome(); renderRole(); renderShare();
+        $('from').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('from').focus();
+      });
+    } else if (step === 'tripulante') {
+      const sh = shared();
+      c.innerHTML = `<img src="assets/logo.svg" alt="" width="56" height="56"><p class="wtitle" id="wtitle">🧭 Tripulante</p>
+        <p class="small">Únete a la travesía de tu capitán: escanea su QR o escribe el código que te ha pasado.</p>
+        ${nameField}
+        <button type="button" id="wscan" class="primary">📷 Escanear el QR</button>
+        <p class="small wor">o escribe el código</p>
+        <div class="row"><input id="wcode" placeholder="7K4Q-2M9P-XC" autocapitalize="characters" spellcheck="false" value="${esc(inviteCode() ? SJ.share.fmtCode(inviteCode()) : '')}"><button type="button" id="wjoin">Unirme</button></div>
+        ${sh ? `<p class="small">Ahora estás en la travesía ${esc(SJ.share.fmtCode(sh.code))}. <a href="#" id="wstay">Seguir en ella</a></p>` : ''}
+        <button type="button" class="link" id="wback">← Volver</button><p id="wmsg" class="err" role="status" aria-live="polite"></p>`;
+      const go = code => { const n = getName(); if (!n) return; localStorage.setItem(ROLE, 'tripulante'); renderRole(); joinTrip(code, n, $('wmsg')); };
+      $('wjoin').addEventListener('click', () => go($('wcode').value));
+      $('wcode').addEventListener('keydown', e => { if (e.key === 'Enter') go($('wcode').value); });
+      $('wscan').addEventListener('click', () => { if (getName()) scanQR(code => { $('wcode').value = SJ.share.fmtCode(code); go(code); }); });
+      if (sh) $('wstay').addEventListener('click', e => { e.preventDefault(); localStorage.setItem(ROLE, 'tripulante'); closeWelcome(); renderRole(); });
+      if (inviteCode() && !me) $('wname').focus();
+    } else {
+      c.innerHTML = `<img src="assets/logo.svg" alt="" width="64" height="64"><p class="wtitle" id="wtitle">Bienvenido a bordo</p>
+        <p class="small">¿Cómo vas a usar Safe Journey en esta travesía?</p>
+        <button type="button" class="wrole" id="wcap"><b>⚓ Soy el capitán</b><span>Preparo la ruta y la comparto con la tripulación</span></button>
+        <button type="button" class="wrole" id="wcrew"><b>🧭 Soy tripulante</b><span>Me uno con el código o el QR del capitán</span></button>
+        ${role() ? '<button type="button" class="link" id="wclose">Cerrar</button>' : ''}`;
+      $('wcap').addEventListener('click', () => welcome('capitan'));
+      $('wcrew').addEventListener('click', () => welcome('tripulante'));
+      if (role()) $('wclose').addEventListener('click', closeWelcome);
+    }
+    const back = $('wback'); if (back) back.addEventListener('click', () => welcome());
+  }
+
+  // ---------- Lector de QR (cámara del móvil) ----------
+  let scanStop = null;
+  async function scanQR(onCode) {
+    const box = $('scanner'), video = $('scanvideo'), msg = $('scanmsg');
+    box.hidden = false; msg.textContent = 'Abriendo la cámara…';
+    let stream, timer, done = false;
+    const stop = () => { done = true; clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); video.srcObject = null; box.hidden = true; scanStop = null; };
+    scanStop = stop;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) { msg.textContent = 'No se pudo abrir la cámara. Da permiso a la cámara o escribe el código a mano.'; return; }
+    let detect;
+    if ('BarcodeDetector' in window) {
+      try { const bd = new window.BarcodeDetector({ formats: ['qr_code'] }); detect = async () => { const r = await bd.detect(video); return r[0] && r[0].rawValue; }; } catch (e) { /* sin soporte de QR */ }
+    }
+    if (!detect) {
+      if (!window.jsQR) await new Promise(res => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; sc.onload = res; sc.onerror = res; document.head.append(sc); });
+      if (!window.jsQR) { msg.textContent = 'No se pudo cargar el lector de QR. Escribe el código a mano.'; return; }
+      const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+      detect = async () => {
+        const w = video.videoWidth, h = video.videoHeight; if (!w) return null;
+        const k = Math.min(1, 640 / Math.max(w, h)); cv.width = w * k; cv.height = h * k;
+        cx.drawImage(video, 0, 0, cv.width, cv.height);
+        const r = window.jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+        return r && r.data;
+      };
+    }
+    msg.textContent = 'Buscando el código…';
+    const tick = async () => {
+      if (done) return;
+      let raw = null; try { raw = await detect(); } catch (e) { /* fotograma sin leer */ }
+      if (raw) {
+        let code = '';
+        try { code = SJ.share.normCode(new URL(raw).searchParams.get('t')); } catch (e) { code = SJ.share.normCode(raw); }
+        if (SJ.share.validCode(code)) { stop(); onCode(code); return; }
+        msg.textContent = 'Ese QR no es de una travesía de Safe Journey.';
+      }
+      timer = setTimeout(tick, 250);
+    };
+    tick();
+  }
+  $('scanclose').addEventListener('click', () => scanStop && scanStop());
+  $('rolebtn').addEventListener('click', () => welcome());
+  $('sharebtn').addEventListener('click', async () => {
+    const n = localStorage.getItem('sj-me') || 'Capitán';
+    const b = $('sharebtn'); b.disabled = true;
+    const ok = await createTrip(n, $('status'));
+    b.disabled = false;
+    if (ok) $('sharebox').scrollIntoView({ behavior: 'smooth' });
+  });
+
   function renderShare() {
     const box = $('sharebox');
     if (!SJ.share.enabled()) { box.hidden = true; return; }
@@ -697,34 +830,16 @@ window.SJ = window.SJ || {};
       box.innerHTML = `<h3>Travesía compartida</h3>
         <p class="small">Para que toda la tripulación anote en el mismo cuaderno (posiciones, notas y fotos) desde su móvil.</p>
         <label for="shname">Tu nombre</label><input id="shname" maxlength="40" value="${esc(me)}" placeholder="Cómo te verán los demás">
-        <button type="button" id="shcreate" class="primary">Compartir esta travesía</button>
-        <p class="small mt0">o únete a la de otro:</p>
-        <div class="row"><input id="shcode" placeholder="Código, p. ej. 7K4Q-2M9P-XC" autocapitalize="characters" spellcheck="false"><button type="button" id="shjoin">Unirme</button></div>
+        ${role() === 'tripulante' ? '' : `<button type="button" id="shcreate" class="primary">Compartir esta travesía</button>
+        <p class="small mt0">o únete a la de otro:</p>`}
+        <div class="row"><input id="shcode" placeholder="Código, p. ej. 7K4Q-2M9P-XC" autocapitalize="characters" spellcheck="false"><button type="button" id="shjoin">Unirme</button><button type="button" id="shscan" title="Escanear QR" aria-label="Escanear QR">📷</button></div>
         <div id="shmsg" class="lmsg" role="status" aria-live="polite"></div>`;
       const pend = new URLSearchParams(location.search).get('t');
       if (pend) { $('shcode').value = pend; if (!me) $('shname').focus(); }
       const name = () => { const n = $('shname').value.trim(); if (!n) { $('shmsg').textContent = 'Escribe tu nombre: así los demás saben quién anota.'; $('shname').focus(); return null; } localStorage.setItem('sj-me', n); return n; };
-      $('shcreate').addEventListener('click', async () => {
-        const n = name(); if (!n) return;
-        if (!S || !S.formSim) { $('shmsg').textContent = 'Primero traza la ruta de la travesía.'; return; }
-        $('shmsg').textContent = 'Creando la travesía compartida…';
-        try {
-          const before = getLog();               // lo ya anotado pasa al cuaderno compartido
-          await SJ.share.create(tripData(), n);
-          if (before.length) saveLog(before.map(e => ({ ...e, author: e.author || n, pending: true })));
-          renderShare(); renderLog(); syncShare();
-        } catch (err) { $('shmsg').textContent = 'No se pudo crear: ' + err.message; }
-      });
-      $('shjoin').addEventListener('click', async () => {
-        const n = name(); if (!n) return;
-        $('shmsg').textContent = 'Buscando la travesía…';
-        try {
-          const { data } = await SJ.share.join($('shcode').value, n);
-          if (location.search) history.replaceState(null, '', location.pathname);
-          applyTrip(data); renderShare(); renderLog();
-          await analyze(); syncShare();
-        } catch (err) { $('shmsg').textContent = err.message; }
-      });
+      if ($('shcreate')) $('shcreate').addEventListener('click', () => { const n = name(); if (n) createTrip(n, $('shmsg')); });
+      $('shscan').addEventListener('click', () => { const n = name(); if (n) scanQR(code => { $('shcode').value = SJ.share.fmtCode(code); joinTrip(code, n, $('shmsg')); }); });
+      $('shjoin').addEventListener('click', () => { const n = name(); if (n) joinTrip($('shcode').value, n, $('shmsg')); });
       return;
     }
     const url = SJ.share.link(sh.code), n = new Set(getLog().map(e => e.author).filter(Boolean)).size;
@@ -989,7 +1104,14 @@ window.SJ = window.SJ || {};
   $('ask').addEventListener('submit', e => { e.preventDefault(); ask($('q').value); $('q').value = ''; });
 
   SJ.app = { aggregate, show, finalLv, aemetSummary, underway };
-  loadForm(); initMap(); renderShare(); renderLog(); analyze().then(() => syncShare());
+  loadForm(); initMap(); renderShare(); renderLog(); renderRole();
+  if (SJ.share.enabled()) {
+    const inv = inviteCode(), sh = shared();
+    if (inv && sh && sh.code === inv) history.replaceState(null, '', location.pathname);   // ya estás en esa travesía
+    else if (inv) welcome('tripulante');
+    else if (!role()) welcome();
+  }
+  analyze().then(() => { renderRole(); syncShare(); });
   // App instalable y utilizable sin cobertura (service worker)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(err => console.warn('Sin modo sin conexión', err));
 }

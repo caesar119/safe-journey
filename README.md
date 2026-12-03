@@ -135,6 +135,15 @@ Las anotaciones y las fotos viven en el navegador del móvil: si borras los dato
 
 ## Travesía compartida (varias personas, un mismo cuaderno)
 
+**Al abrir la app por primera vez** te pregunta si eres **capitán** o **tripulante**, y tu nombre:
+
+- **Capitán:** entras al formulario y preparas la travesía. Con la ruta calculada aparece el botón amarillo **«👥 Compartir con la tripulación»**, que genera el código y el QR.
+- **Tripulante:** pulsas **«📷 Escanear el QR»** y apuntas al móvil del capitán, o escribes el código. Si abres el enlace de invitación, el código ya viene puesto.
+- **Cambiar de rol o de nombre:** con el botón «⚓ Capitán · nombre» o «🧭 Tripulante · nombre» de la cabecera.
+
+El escáner usa el lector de QR del navegador; si no lo tiene (Safari en iPhone), carga jsQR.
+
+
 Toda la tripulación puede anotar posiciones, notas y fotos en el mismo cuaderno, cada uno desde su móvil.
 
 1. **Compartir:** el patrón traza la ruta, va a «Cuaderno de bitácora → Travesía compartida», escribe su nombre y pulsa **«Compartir esta travesía»**. Aparecen un código (p. ej. `7K4Q-2M9P-XC`) y un QR.

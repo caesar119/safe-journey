@@ -21,6 +21,7 @@
     <img src="assets/logo.svg" alt="" width="52" height="52">
     <div><h1>Safe Journey</h1><p>Rutas de navegación con el tiempo previsto en cada milla</p></div>
   </div>
+  <button type="button" id="rolebtn" class="rolebtn" hidden></button>
   <p class="src">Datos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> + <a href="https://opendata.aemet.es/" target="_blank" rel="noopener">AEMET</a> (Forecast y Marine) · costa: Natural Earth · fondos: <a href="https://emodnet.ec.europa.eu/en/bathymetry" target="_blank" rel="noopener">EMODnet</a></p>
 </header>
 
@@ -88,6 +89,7 @@
     <dl id="kpis" class="kpis"></dl>
     <div id="v-best"></div>
     <button type="button" id="pdf" class="pdfbtn" disabled>📄 Descargar PDF del plan</button>
+    <button type="button" id="sharebtn" class="pdfbtn sharebtn" hidden>👥 Compartir con la tripulación</button>
   </aside>
 </main>
 
@@ -144,6 +146,15 @@
   <p><b>Ayuda a planificar, no sustituye al patrón.</b> Los datos de Open-Meteo son modelos numéricos; el parte de AEMET, cuando lo activas, es información elaborada por la Agencia Estatal de Meteorología (© AEMET) y prevalece sobre el modelo. La ruta evita tierra con la línea de costa de Natural Earth (escala 1:10M), y evita el poco fondo con la batimetría de EMODnet (malla de unos 115 m, solo mares europeos). Esa malla <b>no detecta piedras aisladas, bajos pequeños ni canales de entrada a puerto</b>, y la marea es un modelo de mar abierto que en rías y estuarios se queda corto: confirma las horas en el anuario de mareas. Además, la ruta no conoce dispositivos de separación de tráfico ni zonas prohibidas: contrástala siempre con cartas náuticas y con el parte oficial (AEMET, NOAA o el servicio de tu país) antes de salir. Emergencias: VHF canal 16. Lista de puertos de España: © colaboradores de OpenStreetMap (ODbL).</p>
 </footer>
 
+<!-- Bienvenida: ¿capitán o tripulante? (solo con travesías compartidas activadas) -->
+<div id="welcome" class="welcome" role="dialog" aria-modal="true" aria-labelledby="wtitle" hidden><div class="wcard" id="wcard"></div></div>
+<!-- Lector de QR con la cámara -->
+<div id="scanner" class="welcome scanner" role="dialog" aria-modal="true" aria-label="Escanear código QR" hidden>
+  <div class="wcard"><p class="wtitle">Apunta al QR de la travesía</p>
+    <div class="scanbox"><video id="scanvideo" playsinline muted></video><span class="scanframe"></span></div>
+    <p id="scanmsg" class="small" role="status" aria-live="polite"></p>
+    <button type="button" id="scanclose">Cancelar</button></div>
+</div>
 <!-- Barra inferior en el móvil: accesos directos -->
 <nav class="mbar" aria-label="Accesos rápidos">
   <a href="#logsec" id="mlog">📍 Anotar</a>
